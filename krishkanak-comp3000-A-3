@@ -1,0 +1,59 @@
+COMP 3000 Assignment 3
+Krish Kanak
+101262816
+March 15, 2026
+
+
+Question 1
+
+get_delegated() contains a sem_post() because once the correct helper
+process retrieves and executes the delegated command, it must signal
+the root process that the command has finished. This allows the root
+process to continue execution. post_delegated() does not contain the
+matching sem_wait() because posting the command and waiting for the
+result are separate steps. The sem_wait() should be placed in the
+root section of the delegate() function, after the command has been
+posted and the delegation cascade has started.
+
+
+Question 2
+
+insert_delegate() is called in the newly created child process because
+the child is the actual helper that will participate in the delegation
+cycle. After fork(), the child has its own process ID and becomes part
+of the helper tree. If the parent inserted the PID instead, it would be
+registering the helper before the child had fully started its execution.
+Calling insert_delegate() in the child ensures that only successfully
+created helpers add themselves to the shared delegate list.
+
+
+Question 3
+
+in grow(), resources are acquired in a specific order when creating a
+helper process. In exit_prep(), these resources are released in the
+opposite order. This is a common design pattern in systems programming
+because releasing resources in reverse order prevents inconsistencies.
+For example, the helper first removes itself from the delegate list and
+then returns the grow token. This ensures that the system does not
+temporarily think the helper still exists after its resources have
+already been released.
+
+
+Question 4
+
+if sem_wait() were used instead of sem_trywait() in grow(), the process
+would block when no grow tokens are available. This means the shell
+would freeze while waiting for another process to release a token.
+Using sem_trywait() allows the program to immediately detect that no
+token is available and stop the growth attempt instead of blocking the
+entire shell.
+
+
+Question 5
+
+when grow() is called with a larger argument such as 4, the tree may
+not grow uniformly because all branches compete for the same limited
+number of grow tokens. Since tokens are shared resources and process
+creation depends on scheduling and resource availability, some branches
+may grow further while others stop earlier. As a result, the final tree
+structure can be uneven or incomplete.

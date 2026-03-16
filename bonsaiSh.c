@@ -155,26 +155,31 @@ int post_delegated(char *buffer) {
  * It also makes sure that the delegate_idx is updated so no "reversion" occurs.
  */
 int insert_delegate(int pid) {
-  int i,j;
-  int temp_pid;
+  int i;
+  int j;
   pthread_mutex_lock(&(delegation->delegate_mutex));
 
   // find the insertion index
-  /* Assignment-3 has to do something here */
+  for (i = 0; i < MAX_BONSAI_SIZE; i++) {
+    if (delegation->queue[i] == -1 || delegation->queue[i] > pid) {
+      break;
+    }
+  }
+
   // insert the new PID into the list (shift the tail)
-  /* Assignment-3 has to do something here */  
+  for (j = MAX_BONSAI_SIZE - 1; j > i; j--) {
+    delegation->queue[j] = delegation->queue[j - 1];
+  }
+  delegation->queue[i] = pid;
+
   // handle a special case of delegate_idx initialisation, because delegate_idx starts from being -1
-  /* Assignment-3 has to do something here */
-  
-/* #ifdef DEBUG_TREESH */
-/*   /\* fprintf(stderr,"Insertion called by %d: ",getpid()); *\/ */
-/*   /\* for(i=0; i<MAX_BONSAI_SIZE; i++) *\/ */
-/*   /\*   fprintf(stderr, "%d ",delegation->queue[i]); *\/ */
-/*   /\* fprintf(stderr,"\n"); *\/ */
-/*   /\* fflush(stderr); *\/ */
-/* #endif */
-  
-  /* Assignment-3 has to do something here */
+  if (delegation->delegate_idx < 0) {
+    delegation->delegate_idx = i;
+  } else if (i <= delegation->delegate_idx) {
+    delegation->delegate_idx = delegation->delegate_idx + 1;
+  }
+
+  pthread_mutex_unlock(&(delegation->delegate_mutex));
   return 0;
 }
 
@@ -397,10 +402,10 @@ void delegate(int argc, char *argv[], char *path, char *envp[])
       // recreate the buffer
       printed_len = 0;
       for (i=1; i<argc; i++) {
-	strncpy(&(buffer[printed_len]),argv[i],BUFFER_SIZE-printed_len);
-	printed_len += strlen(argv[i]);
-	buffer[printed_len]=' ';
-	printed_len++;
+        strncpy(&(buffer[printed_len]),argv[i],BUFFER_SIZE-printed_len);
+        printed_len += strlen(argv[i]);
+        buffer[printed_len]=' ';
+        printed_len++;
       }
       buffer[printed_len]='\0';
       
@@ -412,7 +417,7 @@ void delegate(int argc, char *argv[], char *path, char *envp[])
       delegate_helper();
       
       // wait for completion if root
-      /* Assignment-3 has to do something here  -- hint: sychronisation between processes using a semaphore */ 
+      sem_wait(&delegation->delegator_token);
     } else {
     /*... process the command yourself */
 #ifdef DEBUG_TREESH
@@ -513,7 +518,7 @@ void grow(int levels)
 #endif
 
        /* Assignment-3 Extra Start */
-       /* Assignment-3 has to do something here -- hint: pipe failed, but did we get some other resources that we need to free now?*/ 
+       sem_post(&delegation->grow_token);
        /* Assignment-3 Extra End */
        
        return;      
@@ -532,7 +537,7 @@ void grow(int levels)
        
 
        /* Assignment-3 Extra Start */
-       /* Assignment-3 has to do something here -- we just gave up the pipe, but did we get some other resources that we need to free now?*/ 
+       sem_post(&delegation->grow_token);
        /* Assignment-3 Extra End */
 
        return;
@@ -816,7 +821,7 @@ void exit_prep() {
   delete_delegate(getpid());
 
   if (level_count > 0) {
-    /* Assignment-3 has to do something here -- hint: if this process was a helper in the tree, then it used some particular token. It no longer needs it. */
+    sem_post(&delegation->grow_token);
   }
 
   sleep(1);
